@@ -1,0 +1,58 @@
+{
+  "ai_providers": {
+    "ollama": {
+      "base_url": "http://localhost:11434",
+      "models": {
+        "fast": "llama3.2:1b",
+        "medium": "llama3.2:3b", 
+        "advanced": "llama3.2:1b"
+      }
+    },
+    "openai": {
+      "base_url": "https://api.openai.com/v1",
+      "api_key_env": "OPENAI_API_KEY",
+      "models": {
+        "fast": "gpt-4o-mini",
+        "advanced": "gpt-4o"
+      }
+    }
+  },
+  "processing_stages": {
+    "content_cleaning": {
+      "provider": "ollama",
+      "model_tier": "fast",
+      "max_tokens": 4000,
+      "temperature": 0.1
+    },
+    "metadata_extraction": {
+      "provider": "ollama", 
+      "model_tier": "medium",
+      "max_tokens": 1000,
+      "temperature": 0.1
+    },
+    "version_detection": {
+      "provider": "ollama",
+      "model_tier": "advanced",
+      "max_tokens": 500,
+      "temperature": 0.1
+    },
+    "summarization": {
+      "provider": "ollama",
+      "model_tier": "advanced", 
+      "max_tokens": 2000,
+      "temperature": 0.3
+    },
+    "guide_generation": {
+      "provider": "ollama",
+      "model_tier": "advanced",
+      "max_tokens": 3000,
+      "temperature": 0.3
+    }
+  },
+  "settings": {
+    "auto_process_after_crawl": true,
+    "create_backups": true,
+    "parallel_processing": true,
+    "max_concurrent_requests": 3
+  }
+}

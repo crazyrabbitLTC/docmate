@@ -1,0 +1,10 @@
+# Core dependencies for AI-enhanced documentation crawler
+aiohttp>=3.12.0
+requests>=2.32.0
+
+# Optional: If using OpenAI as fallback
+# openai>=1.0.0
+
+# Optional: Additional utilities
+# beautifulsoup4>=4.12.0  # For advanced HTML parsing
+# markdownify>=0.11.6     # For HTML to markdown conversion

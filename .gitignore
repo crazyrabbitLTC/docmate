@@ -1,0 +1,115 @@
+# ====================
+# Environment Files  
+# ====================
+*.env
+*.env.local  
+*.env.production
+*.env.staging
+*.env.test
+.env*
+!.env.example
+
+# ====================
+# Crawled Documentation (Data)
+# ====================
+documentation/crawls/
+documentation/library.md
+documentation/search_index.json
+
+# Keep structure but exclude content
+!documentation/README.md
+!documentation/.gitkeep
+
+# ====================  
+# Firecrawl Infrastructure
+# ====================
+firecrawl/
+!firecrawl/.env.example
+
+# ====================
+# Python
+# ====================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Virtual environments
+venv/
+env/
+ENV/
+.venv/
+.ENV/
+
+# ====================
+# AI & ML Models
+# ====================
+*.model
+*.bin
+*.safetensors
+models/
+checkpoints/
+
+# ====================
+# Logs & Temp Files
+# ====================
+*.log
+*.tmp
+*.temp
+logs/
+temp/
+
+# ====================
+# OS Generated Files
+# ====================
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# ====================
+# IDE & Editor Files
+# ====================
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ====================
+# Test & Coverage
+# ====================
+.coverage
+.pytest_cache/
+htmlcov/
+.tox/
+.nox/
+
+# ====================
+# Node.js (for any JS tools)
+# ====================
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
