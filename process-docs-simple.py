@@ -9,6 +9,13 @@ import re
 from pathlib import Path
 from datetime import datetime
 import argparse
+from utils import (
+    truncate_content, 
+    is_safe_ai_prompt, 
+    sanitize_filename, 
+    ai_rate_limiter,
+    logger
+)
 
 class SimpleAIProcessor:
     def __init__(self):
@@ -19,9 +26,27 @@ class SimpleAIProcessor:
     
     def make_ai_request(self, prompt: str, max_tokens: int = 1000, temperature: float = 0.1) -> str:
         """Make a synchronous request to Ollama."""
+        # Security checks
+        if not is_safe_ai_prompt(prompt):
+            logger.warning("Unsafe AI prompt rejected")
+            return ""
+        
+        # Rate limiting
+        if not ai_rate_limiter.can_make_request():
+            wait_time = ai_rate_limiter.wait_time()
+            logger.info(f"Rate limited, waiting {wait_time:.1f} seconds")
+            import time
+            time.sleep(wait_time)
+            if not ai_rate_limiter.can_make_request():
+                logger.error("Still rate limited after wait")
+                return ""
+        
+        # Truncate prompt for safety
+        safe_prompt = truncate_content(prompt, max_length=8000)
+        
         payload = {
             "model": self.model,
-            "prompt": prompt,
+            "prompt": safe_prompt,
             "stream": False,
             "options": {
                 "num_predict": max_tokens,
@@ -31,26 +56,45 @@ class SimpleAIProcessor:
         
         try:
             response = requests.post(self.ollama_url, json=payload, timeout=60)
+            response.raise_for_status()  # Raise exception for HTTP errors
+            
             if response.status_code == 200:
                 result = response.json()
-                return result.get("response", "").strip()
+                ai_response = result.get("response", "").strip()
+                
+                # Truncate response for safety
+                safe_response = truncate_content(ai_response, max_length=20000)
+                return safe_response
             else:
+                logger.error(f"AI request failed with status {response.status_code}")
                 print(f"❌ AI request failed with status {response.status_code}")
                 return ""
+        except requests.exceptions.Timeout:
+            logger.error("AI request timed out")
+            print("❌ AI request timed out")
+            return ""
+        except requests.exceptions.RequestException as e:
+            logger.error(f"AI request network error: {e}")
+            print(f"❌ AI request network error: {e}")
+            return ""
         except Exception as e:
-            print(f"❌ Error making AI request: {e}")
+            logger.error(f"Unexpected error in AI request: {e}")
+            print(f"❌ Unexpected error making AI request: {e}")
             return ""
     
     def clean_content(self, raw_content: str) -> str:
         """Clean raw content using AI."""
         print("    🧹 Cleaning content with AI...")
         
-        # Extract just the main content part
+        # Extract just the main content part and truncate for safety
         content_match = re.search(r'## Content\n\n(.*)', raw_content, re.DOTALL)
         if content_match:
             main_content = content_match.group(1)
         else:
             main_content = raw_content
+        
+        # Truncate content for processing safety
+        main_content = truncate_content(main_content, max_length=3000)
         
         prompt = f"""Clean this documentation content by removing:
 - Navigation menus and breadcrumbs
@@ -194,10 +238,13 @@ Make it helpful for someone deciding whether to read this documentation:"""
             # Stage 1: Clean
             cleaned_content = self.clean_content(raw_content)
             
-            # Save cleaned content
-            cleaned_file = cleaned_folder / page_file.name
+            # Save cleaned content with safe filename
+            safe_filename = sanitize_filename(page_file.name)
+            cleaned_file = cleaned_folder / safe_filename
             with open(cleaned_file, 'w', encoding='utf-8') as f:
-                f.write(cleaned_content)
+                # Truncate content before saving
+                safe_content = truncate_content(cleaned_content, max_length=50000)
+                f.write(safe_content)
             
             # Stage 2: Extract metadata
             content_metadata = self.extract_metadata(cleaned_content, crawl_metadata['url'])
@@ -206,8 +253,9 @@ Make it helpful for someone deciding whether to read this documentation:"""
             # Stage 3: Create summary
             summary = self.create_summary(cleaned_content, content_metadata)
             
-            # Save summary
-            summary_file = summaries_folder / f"{page_file.stem}_summary.md"
+            # Save summary with safe filename
+            safe_stem = sanitize_filename(page_file.stem)
+            summary_file = summaries_folder / f"{safe_stem}_summary.md"
             with open(summary_file, 'w', encoding='utf-8') as f:
                 f.write(f"# {content_metadata.get('product_name', 'Unknown')} Documentation\n\n")
                 f.write(f"**Type:** {content_metadata.get('doc_type', 'Unknown')}\n")

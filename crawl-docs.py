@@ -12,6 +12,15 @@ from pathlib import Path
 from urllib.parse import urlparse
 import argparse
 from datetime import datetime
+from utils import (
+    validate_url,
+    sanitize_filename,
+    extract_domain,
+    truncate_content,
+    crawl_rate_limiter,
+    safe_subprocess_args,
+    logger
+)
 
 # Configuration
 FIRECRAWL_API_BASE = "http://localhost:3002"
@@ -37,9 +46,7 @@ def save_crawls_index(index_data):
 
 def get_domain_folder(url):
     """Extract domain name for folder organization."""
-    parsed = urlparse(url)
-    domain = parsed.netloc.replace('www.', '')
-    return domain
+    return extract_domain(url)
 
 def save_crawl_result(url, result, format_type="markdown"):
     """Save crawl result to organized folder structure."""
@@ -88,7 +95,9 @@ def save_crawl_result(url, result, format_type="markdown"):
                         f.write(f"**Source:** {source_url}\n")
                         f.write(f"**Crawl Date:** {crawl_metadata['crawl_date']}\n\n")
                         f.write("---\n\n")
-                        f.write(page['markdown'])
+                        # Truncate content for safety
+                        safe_content = truncate_content(page['markdown'], max_length=100000)
+                        f.write(safe_content)
                     page_count += 1
         elif 'markdown' in result['data']:
             # Single page scraped
@@ -101,7 +110,9 @@ def save_crawl_result(url, result, format_type="markdown"):
                 f.write(f"**Source:** {source_url}\n")
                 f.write(f"**Crawl Date:** {crawl_metadata['crawl_date']}\n\n")
                 f.write("---\n\n")
-                f.write(result['data']['markdown'])
+                # Truncate content for safety
+                safe_content = truncate_content(result['data']['markdown'], max_length=100000)
+                f.write(safe_content)
             page_count = 1
     
     # Update metadata with page count
@@ -123,6 +134,19 @@ def save_crawl_result(url, result, format_type="markdown"):
 
 def scrape_url(url, format_type="markdown"):
     """Scrape a single URL."""
+    # Validate URL first
+    if not validate_url(url):
+        logger.error(f"Invalid URL rejected: {url}")
+        print(f"❌ Invalid or unsafe URL: {url}")
+        return None
+    
+    # Check rate limiting
+    if not crawl_rate_limiter.can_make_request():
+        wait_time = crawl_rate_limiter.wait_time()
+        logger.info(f"Rate limited, waiting {wait_time:.1f} seconds")
+        print(f"⏰ Rate limited, waiting {wait_time:.1f} seconds...")
+        time.sleep(wait_time)
+    
     endpoint = f"{FIRECRAWL_API_BASE}/v1/scrape"
     payload = {
         "url": url,
@@ -131,22 +155,36 @@ def scrape_url(url, format_type="markdown"):
     }
     
     try:
-        response = requests.post(endpoint, json=payload)
+        response = requests.post(endpoint, json=payload, timeout=30)
         response.raise_for_status()
         result = response.json()
         
         if result.get('success'):
             return save_crawl_result(url, result)
         else:
-            print(f"❌ Scraping failed: {result.get('error', 'Unknown error')}")
+            error_msg = result.get('error', 'Unknown error')
+            logger.error(f"Scraping failed for {url}: {error_msg}")
+            print(f"❌ Scraping failed: {error_msg}")
             return None
             
     except Exception as e:
+        logger.error(f"Error scraping {url}: {e}")
         print(f"❌ Error scraping {url}: {e}")
         return None
 
 def crawl_site(url, max_pages=50, format_type="markdown"):
     """Crawl an entire site."""
+    # Validate URL first
+    if not validate_url(url):
+        logger.error(f"Invalid URL rejected: {url}")
+        print(f"❌ Invalid or unsafe URL: {url}")
+        return None
+    
+    # Limit max_pages for safety
+    if max_pages > 1000:
+        logger.warning(f"Max pages limited from {max_pages} to 1000 for safety")
+        max_pages = 1000
+    
     endpoint = f"{FIRECRAWL_API_BASE}/v1/crawl"
     payload = {
         "url": url,
@@ -203,6 +241,12 @@ def main():
     
     args = parser.parse_args()
     
+    # Validate URL argument
+    if not validate_url(args.url):
+        logger.error(f"Invalid URL provided: {args.url}")
+        print(f"❌ Invalid or unsafe URL: {args.url}")
+        return 1
+    
     print("🔧 Setting up documentation directories...")
     ensure_directories()
     
@@ -226,14 +270,25 @@ def main():
             crawl_folder_name = result.name
             
             try:
-                # Run AI processing
-                cmd = [sys.executable, "process-docs-simple.py", "--crawl", crawl_folder_name]
-                subprocess.run(cmd, check=True)
+                # Use safe subprocess arguments
+                cmd_args = ["process-docs-simple.py", "--crawl", crawl_folder_name]
+                safe_cmd = safe_subprocess_args("python3", cmd_args)
+                safe_cmd[0] = sys.executable  # Use current Python interpreter
+                
+                subprocess.run(safe_cmd, check=True, timeout=300)  # 5 minute timeout
                 print("✅ AI processing completed!")
                 print("📚 Library updated automatically")
+            except subprocess.TimeoutExpired:
+                logger.error("AI processing timed out")
+                print("❌ AI processing timed out after 5 minutes")
             except subprocess.CalledProcessError as e:
+                logger.error(f"AI processing failed: {e}")
                 print(f"❌ AI processing failed: {e}")
+            except ValueError as e:
+                logger.error(f"Unsafe command rejected: {e}")
+                print(f"❌ AI processing command rejected for security: {e}")
             except FileNotFoundError:
+                logger.error("AI processor not found")
                 print("❌ AI processor not found. Make sure process-docs-simple.py exists.")
     else:
         print("❌ Documentation collection failed")

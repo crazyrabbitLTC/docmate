@@ -9,6 +9,7 @@ import argparse
 import subprocess
 import os
 from pathlib import Path
+from utils import validate_url, safe_subprocess_args, logger
 
 def get_project_root():
     """Get the project root directory where DocMate is installed."""
@@ -38,18 +39,32 @@ def run_in_venv(command, args=None):
     python_exe = venv_path / "bin" / "python3"
     script_path = project_root / command
     
-    cmd = [str(python_exe), str(script_path)]
-    if args:
-        cmd.extend(args)
-    
-    # Change to project directory and run
-    original_cwd = os.getcwd()
     try:
-        os.chdir(project_root)
-        result = subprocess.run(cmd, check=False)
-        return result.returncode
-    finally:
-        os.chdir(original_cwd)
+        # Use safe subprocess arguments
+        cmd_args = [str(script_path)] if args else []
+        if args:
+            cmd_args.extend(args)
+        safe_cmd = safe_subprocess_args("python3", cmd_args)
+        # Override first arg with full python path
+        safe_cmd[0] = str(python_exe)
+        
+        # Change to project directory and run
+        original_cwd = os.getcwd()
+        try:
+            os.chdir(project_root)
+            result = subprocess.run(safe_cmd, check=False)
+            return result.returncode
+        finally:
+            os.chdir(original_cwd)
+            
+    except ValueError as e:
+        logger.error(f"Unsafe command rejected: {e}")
+        print(f"❌ Command rejected for security: {e}")
+        return 1
+    except Exception as e:
+        logger.error(f"Error running command: {e}")
+        print(f"❌ Error running command: {e}")
+        return 1
 
 def main():
     parser = argparse.ArgumentParser(
@@ -168,6 +183,11 @@ Examples:
     
     # Handle main crawling command
     if args.url:
+        # Validate URL first
+        if not validate_url(args.url):
+            print(f"❌ Invalid or unsafe URL: {args.url}")
+            return 1
+        
         print(f"🌐 DocMate processing: {args.url}")
         
         if args.full:
