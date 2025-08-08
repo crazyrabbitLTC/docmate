@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""
+DocMate - AI-Enhanced Documentation Crawler
+A simple CLI for intelligently crawling and organizing documentation.
+"""
+
+import sys
+import argparse
+import subprocess
+import os
+from pathlib import Path
+
+def get_project_root():
+    """Get the project root directory where DocMate is installed."""
+    # Get the directory containing this script
+    script_path = Path(__file__).resolve()
+    return script_path.parent
+
+def ensure_environment():
+    """Ensure the virtual environment and dependencies are available."""
+    project_root = get_project_root()
+    venv_path = project_root / "venv"
+    
+    if not venv_path.exists():
+        print("❌ Virtual environment not found. Please run setup first:")
+        print(f"   cd {project_root}")
+        print("   ./setup.sh")
+        sys.exit(1)
+    
+    return venv_path
+
+def run_in_venv(command, args=None):
+    """Run a command in the project's virtual environment."""
+    project_root = get_project_root()
+    venv_path = ensure_environment()
+    
+    # Construct the command to run in the virtual environment
+    python_exe = venv_path / "bin" / "python3"
+    script_path = project_root / command
+    
+    cmd = [str(python_exe), str(script_path)]
+    if args:
+        cmd.extend(args)
+    
+    # Change to project directory and run
+    original_cwd = os.getcwd()
+    try:
+        os.chdir(project_root)
+        result = subprocess.run(cmd, check=False)
+        return result.returncode
+    finally:
+        os.chdir(original_cwd)
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="DocMate - AI-Enhanced Documentation Crawler",
+        epilog="""
+Examples:
+  docmate https://docs.openai.com          # Quick crawl with AI processing
+  docmate https://docs.anthropic.com --full    # Full site crawl 
+  docmate --list                           # List collected documentation
+  docmate --library                        # View documentation library
+  docmate --setup                          # Run setup/update
+        """,
+        formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    
+    # Main commands
+    parser.add_argument("url", nargs="?", help="URL to crawl and process with AI")
+    parser.add_argument("--full", action="store_true", help="Crawl entire site (default: single page)")
+    parser.add_argument("--max-pages", type=int, default=50, help="Maximum pages to crawl (default: 50)")
+    
+    # Browse and manage
+    parser.add_argument("--list", action="store_true", help="List all collected documentation")
+    parser.add_argument("--library", action="store_true", help="View master documentation library")
+    parser.add_argument("--browse", help="Browse specific crawl (folder name)")
+    parser.add_argument("--read", type=int, help="Read specific page (use with --browse)")
+    
+    # Processing
+    parser.add_argument("--process", help="Process specific crawl with AI")
+    parser.add_argument("--process-all", action="store_true", help="Process all unprocessed crawls")
+    
+    # Maintenance  
+    parser.add_argument("--setup", action="store_true", help="Run setup script")
+    parser.add_argument("--update-models", action="store_true", help="Update AI models")
+    parser.add_argument("--status", action="store_true", help="Check system status")
+    
+    args = parser.parse_args()
+    
+    project_root = get_project_root()
+    
+    # Handle setup first (doesn't need venv)
+    if args.setup:
+        setup_script = project_root / "setup.sh"
+        return subprocess.run([str(setup_script)], cwd=project_root).returncode
+    
+    # Handle status check
+    if args.status:
+        print("🔍 DocMate Status Check")
+        print(f"📁 Project Root: {project_root}")
+        
+        venv_path = project_root / "venv"
+        if venv_path.exists():
+            print("✅ Virtual environment: OK")
+        else:
+            print("❌ Virtual environment: Missing")
+            return 1
+        
+        # Check Ollama
+        try:
+            result = subprocess.run(["ollama", "list"], capture_output=True, text=True)
+            if result.returncode == 0:
+                print("✅ Ollama: Running")
+                models = [line.split()[0] for line in result.stdout.strip().split('\n')[1:] if line.strip()]
+                if models:
+                    print(f"🤖 Models: {', '.join(models)}")
+                else:
+                    print("⚠️ No models installed")
+            else:
+                print("❌ Ollama: Not running")
+        except FileNotFoundError:
+            print("❌ Ollama: Not installed")
+        
+        return 0
+    
+    # Handle model updates
+    if args.update_models:
+        print("🤖 Updating AI models...")
+        commands = [
+            ["ollama", "pull", "llama3.2:1b"],
+            ["ollama", "pull", "llama3.2:3b"]
+        ]
+        for cmd in commands:
+            print(f"Downloading {cmd[2]}...")
+            subprocess.run(cmd)
+        print("✅ Models updated!")
+        return 0
+    
+    # Ensure environment for all other commands
+    ensure_environment()
+    
+    # Handle browse commands
+    if args.list:
+        return run_in_venv("browse-docs.py", ["--list"])
+    
+    if args.library:
+        library_file = project_root / "documentation" / "library.md"
+        if library_file.exists():
+            with open(library_file, 'r') as f:
+                print(f.read())
+            return 0
+        else:
+            print("📚 No library found yet. Process some documentation first!")
+            return 1
+    
+    if args.browse:
+        cmd_args = ["--details", args.browse]
+        if args.read:
+            cmd_args.extend(["--read", str(args.read)])
+        return run_in_venv("browse-docs.py", cmd_args)
+    
+    # Handle processing commands
+    if args.process:
+        return run_in_venv("process-docs-simple.py", ["--crawl", args.process])
+    
+    if args.process_all:
+        return run_in_venv("process-docs-simple.py", ["--all"])
+    
+    # Handle main crawling command
+    if args.url:
+        print(f"🌐 DocMate processing: {args.url}")
+        
+        if args.full:
+            # Use full crawler if available, otherwise simple
+            crawler_script = project_root / "crawl-docs.py"
+            if crawler_script.exists():
+                cmd_args = [args.url, "--crawl", "--ai-process", "--max-pages", str(args.max_pages)]
+                return run_in_venv("crawl-docs.py", cmd_args)
+            else:
+                print("⚠️ Full crawler not available, using simple mode")
+        
+        # Use simple crawler
+        return run_in_venv("test-simple.py", [args.url, "--ai-process"])
+    
+    # No command provided
+    parser.print_help()
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main())

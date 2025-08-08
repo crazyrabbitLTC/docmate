@@ -4,59 +4,52 @@ A self-hosted Firecrawl setup with AI-powered processing for collecting, cleanin
 
 ## Quick Start
 
-1. **Start Firecrawl services:**
+1. **One-time setup:**
    ```bash
-   ./start-firecrawl.sh
+   ./setup.sh
    ```
 
-2. **Crawl documentation:**
+2. **Use DocMate CLI anywhere:**
    ```bash
-   # Simple scrape for testing (no Firecrawl needed)
-   ./test-simple.py https://docs.example.com --ai-process
+   # Crawl and process any documentation site  
+   docmate https://docs.openai.com
    
-   # Scrape with Firecrawl
-   ./crawl-docs.py https://docs.example.com --ai-process
+   # Full site crawl with AI processing
+   docmate https://docs.anthropic.com --full
    
-   # Crawl entire site with AI processing
-   ./crawl-docs.py https://docs.example.com --crawl --ai-process
-   
-   # Crawl with custom limits
-   ./crawl-docs.py https://docs.example.com --crawl --max-pages 100 --ai-process
+   # Crawl with custom page limits
+   docmate https://docs.example.com --full --max-pages 100
    ```
 
-3. **AI Processing (manual):**
+3. **Browse and manage documentation:**
    ```bash
-   # Process specific crawl with AI
-   ./process-docs-simple.py --crawl docs.example.com_20250808_123456
+   # List all collected documentation
+   docmate --list
    
-   # Process all unprocessed crawls
-   ./process-docs-simple.py --all
+   # View master library with AI summaries
+   docmate --library
    
-   # Update master library
-   ./process-docs-simple.py --update-library
+   # Browse specific documentation collection
+   docmate --browse docs.example.com_20250808_123456
+   
+   # Read specific page from a collection
+   docmate --browse docs.example.com_20250808_123456 --read 1
    ```
 
-4. **Browse collected documentation:**
+4. **System management:**
    ```bash
-   # List all crawls
-   ./browse-docs.py --list
+   # Check system status
+   docmate --status
    
-   # View specific crawl details
-   ./browse-docs.py --details docs.example.com_20250808_123456
+   # Update AI models
+   docmate --update-models
    
-   # Read a specific page from a crawl
-   ./browse-docs.py --details docs.example.com_20250808_123456 --read 1
+   # Process existing crawls with AI
+   docmate --process docs.example.com_20250808_123456
+   docmate --process-all
    
-   # View master library
-   cat documentation/library.md
-   
-   # View AI summary
-   cat documentation/crawls/*/summaries/*_summary.md
-   ```
-
-5. **Stop services when done:**
-   ```bash
-   ./stop-firecrawl.sh
+   # Get help
+   docmate --help
    ```
 
 ## Improved Folder Structure

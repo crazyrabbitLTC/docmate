@@ -54,11 +54,31 @@ else
     echo "⚠️ Ollama API not responding - you may need to restart it"
 fi
 
+# Install CLI command system-wide
+echo "🔧 Installing DocMate CLI command..."
+PROJECT_ROOT="$(pwd)"
+
+# Create symlink in /usr/local/bin for system-wide access
+if [ -w /usr/local/bin ]; then
+    ln -sf "$PROJECT_ROOT/docmate" /usr/local/bin/docmate
+    echo "✅ DocMate CLI installed to /usr/local/bin/docmate"
+else
+    echo "⚠️ Cannot write to /usr/local/bin - you may need sudo:"
+    echo "   sudo ln -sf '$PROJECT_ROOT/docmate' /usr/local/bin/docmate"
+fi
+
+# Add to PATH for current session
+export PATH="$PROJECT_ROOT:$PATH"
+
 echo ""
 echo "🎉 Setup complete!"
 echo ""
-echo "📚 Quick start commands:"
-echo "  source venv/bin/activate"
-echo "  ./test-simple.py https://docs.example.com --ai-process"
+echo "🚀 DocMate CLI is ready! Try these commands:"
+echo "  docmate https://docs.openai.com"
+echo "  docmate https://docs.anthropic.com --full"
+echo "  docmate --list"
+echo "  docmate --library"
+echo "  docmate --status"
 echo ""
 echo "📖 Full documentation: See README.md"
+echo "🆘 Need help? Run: docmate --help"
